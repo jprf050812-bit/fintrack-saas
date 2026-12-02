@@ -21,6 +21,10 @@ model User {
   sharedWallets SharedWalletMember[]
   transactions  Transaction[]
   recurringRules RecurringRule[]
+  sharingPrefs   SharingPrefs?
+  paidSplits     ExpenseSplit[] @relation("SplitPayer")
+  owedSplits     ExpenseSplit[] @relation("SplitDebtor")
+  dividends      Dividend[]
   investments   Investment[]
   budgets       Budget[]
   goals         Goal[]
@@ -150,6 +154,8 @@ model Transaction {
 
   paymentMethod      String?
   notes              String?
+  shareOverride      String?
+  split              ExpenseSplit?
   installmentGroupId String?
   installmentNumber  Int?
   installmentTotal   Int?
@@ -160,6 +166,38 @@ model Transaction {
   updatedAt      DateTime      @updatedAt
 
   @@map("transactions")
+}
+
+model SharingPrefs {
+  userId           String   @id
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shareExpenses    Boolean  @default(true)
+  shareIncome      Boolean  @default(false)
+  shareGoals       Boolean  @default(true)
+  shareBudgets     Boolean  @default(true)
+  shareInvestments Boolean  @default(false)
+  shareBalances    Boolean  @default(false)
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@map("sharing_prefs")
+}
+
+model ExpenseSplit {
+  id            String      @id @default(cuid())
+  transactionId String      @unique
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  payerId       String
+  payer         User        @relation("SplitPayer", fields: [payerId], references: [id], onDelete: Cascade)
+  debtorId      String
+  debtor        User        @relation("SplitDebtor", fields: [debtorId], references: [id], onDelete: Cascade)
+  amount        Decimal     @db.Decimal(15, 2)
+  status        String      @default("pending")
+  settledAt     DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([payerId, status])
+  @@index([debtorId, status])
+  @@map("expense_splits")
 }
 
 model RecurringRule {
@@ -190,14 +228,17 @@ model Investment {
   type        String
   ticker      String?
   quantity    Decimal  @default(0) @db.Decimal(15, 8)
-  avgPrice    Decimal  @default(0) @db.Decimal(15, 2)
-  currentPrice Decimal @default(0) @db.Decimal(15, 2)
+  avgPrice    Decimal  @default(0) @db.Decimal(18, 6)
+  currentPrice Decimal @default(0) @db.Decimal(18, 6)
+  priceUpdatedAt DateTime?
+  priceSource    String?
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   assetTransactions AssetTransaction[]
+  dividends         Dividend[]
 
   @@map("investments")
 }
@@ -206,13 +247,31 @@ model AssetTransaction {
   id           String     @id @default(cuid())
   type         String
   quantity     Decimal    @db.Decimal(15, 8)
-  price        Decimal    @db.Decimal(15, 2)
+  price        Decimal    @db.Decimal(18, 6)
   date         DateTime   @default(now())
   investmentId String
   investment   Investment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
   createdAt    DateTime   @default(now())
 
+  @@index([investmentId, date])
   @@map("asset_transactions")
+}
+
+model Dividend {
+  id           String     @id @default(cuid())
+  investmentId String
+  investment   Investment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount       Decimal    @db.Decimal(15, 2)
+  kind         String     @default("dividend")
+  date         DateTime
+  notes        String?
+  createdAt    DateTime   @default(now())
+
+  @@index([userId, date])
+  @@index([investmentId])
+  @@map("dividends")
 }
 
 model Budget {
